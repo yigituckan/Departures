@@ -1,0 +1,438 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Departure Board</title>
+    <style>
+        :root {
+            --bg-color: #1a1a1a;
+            --panel-bg: #2a2a2a;
+            --text-color: #ffffff;
+            --text-muted: #888;
+            --accent-red: #A60000;
+            --accent-green: #008E4E;
+            --accent-blue: #005594;
+            --accent-purple: #920D8E;
+            --accent-tram: #F01414;
+            --amber: #fbbf24;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            font-family: 'SF Pro Display', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        /* Settings Panel & Toggle */
+        #settings-toggle {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            background: transparent;
+            border: none;
+            color: var(--text-muted);
+            font-size: 1.5rem;
+            cursor: pointer;
+            z-index: 100;
+            transition: color 0.2s;
+        }
+        #settings-toggle:hover { color: var(--text-color); }
+
+        #config-panel {
+            background-color: var(--panel-bg);
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+            margin-bottom: 20px;
+            width: 100%;
+            max-width: 500px;
+            display: none; /* Hidden by default */
+            flex-direction: column;
+            gap: 15px;
+            z-index: 99;
+        }
+        #config-panel.visible { display: flex; }
+
+        .form-group {
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+            position: relative;
+        }
+
+        label {
+            font-size: 0.85rem;
+            color: var(--text-muted);
+            font-weight: 600;
+            text-transform: uppercase;
+        }
+
+        select, input {
+            background-color: #111;
+            border: 1px solid #444;
+            color: white;
+            padding: 10px;
+            border-radius: 4px;
+            font-size: 1rem;
+            outline: none;
+        }
+        select:focus, input:focus { border-color: var(--amber); }
+
+        /* Search Results Dropdown */
+        #search-results {
+            position: absolute;
+            top: 100%;
+            left: 0;
+            right: 0;
+            background-color: #151515;
+            border: 1px solid #444;
+            border-radius: 4px;
+            max-height: 200px;
+            overflow-y: auto;
+            z-index: 1000;
+            display: none;
+        }
+        .result-item {
+            padding: 10px;
+            cursor: pointer;
+            border-bottom: 1px solid #222;
+        }
+        .result-item:hover { background-color: #333; }
+        .result-item:last-child { border-bottom: none; }
+
+
+        /* Board Header */
+        #station-header {
+            font-size: 2.5rem;
+            font-weight: 700;
+            margin-bottom: 10px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            text-align: center;
+            min-height: 3rem; /* prevent jump */
+        }
+
+        #last-updated {
+            font-size: 0.8rem;
+            color: var(--text-muted);
+            margin-bottom: 20px;
+        }
+
+        /* Departure Board */
+        #board {
+            width: 100%;
+            max-width: 800px;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            flex-grow: 1;
+            overflow-y: auto;
+            /* Hide scrollbar */
+            scrollbar-width: none; 
+        }
+        #board::-webkit-scrollbar { display: none; }
+
+        .row {
+            display: grid;
+            grid-template-columns: 60px 1fr 80px; /* Badge | Destination | Time */
+            align-items: center;
+            background-color: var(--panel-bg);
+            padding: 10px 15px;
+            border-radius: 6px;
+            font-size: 1.2rem;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+        }
+
+        .badge {
+            background-color: #333;
+            color: white;
+            padding: 4px 8px;
+            border-radius: 4px;
+            font-weight: 700;
+            text-align: center;
+            width: 40px;
+            display: inline-block;
+        }
+
+        .destination {
+            padding-left: 20px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .time {
+            text-align: right;
+            font-weight: 600;
+            color: var(--amber);
+        }
+        .time.delayed { color: #ef4444; }
+        .time.now { color: #ffffff; }
+
+        #status-msg {
+            color: var(--text-muted);
+            margin-top: 50px;
+            font-style: italic;
+        }
+
+    </style>
+</head>
+<body>
+
+    <!-- Settings Button -->
+    <button id="settings-toggle" onclick="toggleSettings()">⚙️</button>
+
+    <!-- Configuration Panel -->
+    <div id="config-panel">
+        <div class="form-group">
+            <label for="city-select">City / Network</label>
+            <select id="city-select" onchange="handleCityChange()">
+                <option value="HAMBURG">Hamburg (DB API)</option>
+                <option value="BERLIN">Berlin (VBB API)</option>
+            </select>
+        </div>
+        <div class="form-group">
+            <label for="station-input">Search Station</label>
+            <input type="text" id="station-input" placeholder="Type to search..." autocomplete="off">
+            <div id="search-results"></div>
+        </div>
+    </div>
+
+    <!-- Main Display -->
+    <div id="station-header">Select a Station</div>
+    <div id="last-updated"></div>
+    <div id="board"></div>
+    <div id="status-msg"></div>
+
+    <script>
+        // --- STATE MANAGEMENT ---
+        let config = {
+            city: localStorage.getItem('city') || "HAMBURG",
+            stationId: localStorage.getItem('station_id'),
+            stationName: localStorage.getItem('station_name'),
+            filterMot: null
+        };
+
+        let updateInterval;
+
+        // --- DOM ELEMENTS ---
+        const citySelect = document.getElementById('city-select');
+        const stationInput = document.getElementById('station-input');
+        const searchResults = document.getElementById('search-results');
+        const configPanel = document.getElementById('config-panel');
+        const stationHeader = document.getElementById('station-header');
+        const boardDiv = document.getElementById('board');
+        const statusDiv = document.getElementById('status-msg');
+
+        // --- INITIALIZATION ---
+        function init() {
+            // Restore UI state
+            citySelect.value = config.city;
+            if (config.stationName) {
+                stationInput.value = config.stationName;
+                stationHeader.textContent = config.stationName;
+                updateBoard();
+            } else {
+                toggleSettings(); // Show settings if no station set
+            }
+
+            // Setup Search Listener (Debounce)
+            let debounceTimer;
+            stationInput.addEventListener('input', (e) => {
+                clearTimeout(debounceTimer);
+                debounceTimer = setTimeout(() => performSearch(e.target.value), 400);
+            });
+
+            // Start Loop
+            updateInterval = setInterval(updateBoard, 30000);
+        }
+
+        function toggleSettings() {
+            configPanel.classList.toggle('visible');
+        }
+
+        // --- SEARCH LOGIC ---
+        function getApiBase() {
+            return config.city === "BERLIN" 
+                ? "https://v6.vbb.transport.rest" 
+                : "https://v6.db.transport.rest";
+        }
+
+        function handleCityChange() {
+            config.city = citySelect.value;
+            localStorage.setItem('city', config.city);
+            // Clear station when city changes
+            config.stationId = null;
+            config.stationName = null;
+            stationInput.value = "";
+            stationHeader.textContent = "Select a Station";
+            boardDiv.innerHTML = "";
+            searchResults.style.display = 'none';
+        }
+
+        async function performSearch(query) {
+            if (query.length < 3) {
+                searchResults.style.display = 'none';
+                return;
+            }
+
+            try {
+                const apiBase = getApiBase();
+                // Add city context to query for better results
+                const searchContext = `${query} ${config.city}`;
+                const encodedQuery = encodeURIComponent(searchContext);
+                
+                const resp = await fetch(`${apiBase}/locations?query=${encodedQuery}&results=6`);
+                const data = await resp.json();
+
+                renderSearchResults(data);
+            } catch (e) {
+                console.error("Search failed", e);
+            }
+        }
+
+        function renderSearchResults(results) {
+            searchResults.innerHTML = '';
+            if (!results || results.length === 0) {
+                searchResults.style.display = 'none';
+                return;
+            }
+
+            results.forEach(station => {
+                const div = document.createElement('div');
+                div.className = 'result-item';
+                // Some APIs return 'name', others might differ slightly
+                div.textContent = station.name;
+                div.onclick = () => selectStation(station);
+                searchResults.appendChild(div);
+            });
+
+            searchResults.style.display = 'block';
+        }
+
+        function selectStation(station) {
+            config.stationId = station.id;
+            config.stationName = station.name;
+            
+            // Persist
+            localStorage.setItem('station_id', station.id);
+            localStorage.setItem('station_name', station.name);
+
+            // Update UI
+            stationInput.value = station.name;
+            stationHeader.textContent = station.name;
+            searchResults.style.display = 'none';
+            
+            // Hide config panel automatically for clean look
+            configPanel.classList.remove('visible');
+
+            updateBoard();
+        }
+
+        // --- BOARD UPDATE LOGIC ---
+        function getLineColor(product, lineName) {
+            if (product === 'suburban' || lineName.startsWith('S')) return 'var(--accent-green)';
+            if (product === 'subway' || lineName.startsWith('U')) return 'var(--accent-blue)';
+            if (product === 'tram' || lineName.startsWith('M')) return 'var(--accent-tram)';
+            if (product === 'bus') return 'var(--accent-purple)';
+            if (['regional', 'express', 'nationalExp'].includes(product)) return 'var(--accent-red)';
+            return '#444';
+        }
+
+        async function updateBoard() {
+            if (!config.stationId) return;
+
+            const apiBase = getApiBase();
+            const params = new URLSearchParams({ results: 15, duration: 60 });
+
+            try {
+                const resp = await fetch(`${apiBase}/stops/${config.stationId}/departures?${params.toString()}`);
+                const data = await resp.json();
+                let departures = data.departures || data;
+
+                // Filtering (ICE Removal logic preserved)
+                departures = departures.filter(d => 
+                    !['express', 'nationalExp', 'national'].includes(d.line?.product)
+                );
+
+                renderBoard(departures);
+                
+                // Update timestamp
+                const now = new Date();
+                document.getElementById('last-updated').textContent = `Updated: ${now.toLocaleTimeString()}`;
+
+            } catch (e) {
+                console.error(e);
+                statusDiv.textContent = "Error updating data. Retrying...";
+            }
+        }
+
+        function renderBoard(departures) {
+            boardDiv.innerHTML = '';
+            statusDiv.textContent = "";
+
+            if (departures.length === 0) {
+                statusDiv.textContent = "No departures found.";
+                return;
+            }
+
+            departures.slice(0, 12).forEach(dep => {
+                if (!dep.line) return;
+
+                const row = document.createElement('div');
+                row.className = 'row';
+
+                // Time Calculation
+                const timeStr = dep.when || dep.plannedWhen;
+                const diffMins = Math.floor((new Date(timeStr) - new Date()) / 60000);
+
+                // Badge
+                const badge = document.createElement('div');
+                badge.className = 'badge';
+                badge.textContent = dep.line.name.substring(0, 6); // Allow slightly longer line names
+                badge.style.backgroundColor = getLineColor(dep.line.product, dep.line.name);
+
+                // Destination
+                const dest = document.createElement('div');
+                dest.className = 'destination';
+                dest.textContent = dep.direction;
+
+                // Time
+                const timeDiv = document.createElement('div');
+                timeDiv.className = 'time';
+                if (diffMins <= 0) {
+                    timeDiv.textContent = "NOW";
+                    timeDiv.classList.add('now');
+                } else {
+                    timeDiv.textContent = `${diffMins} min`;
+                    if (dep.delay > 180) timeDiv.classList.add('delayed');
+                }
+
+                row.appendChild(badge);
+                row.appendChild(dest);
+                row.appendChild(timeDiv);
+                boardDiv.appendChild(row);
+            });
+        }
+
+        // --- START ---
+        init();
+
+        // Close search results if clicking outside
+        document.addEventListener('click', (e) => {
+            if (!document.querySelector('.form-group').contains(e.target)) {
+                searchResults.style.display = 'none';
+            }
+        });
+
+    </script>
+</body>
+</html>
